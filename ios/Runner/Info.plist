@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 	<dict>
+		<key>NSMotionUsageDescription</key>
+		<string>O acelerómetro mede a cadência das remadas durante o treino.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>Este app precisa de acesso ao GPS para medir velocidade e distância.</string>
 		<key>NSLocationAlwaysUsageDescription</key>

@@ -1,225 +1,136 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'stroke_detector.dart';
+import 'services/workout_diagnostic.dart';
 
 class ImprovedMovementAnalyzer extends ChangeNotifier {
-
-  // Ferramenta de debug (opcional, pode ficar)
+  ImprovedMovementAnalyzer({Stream<AccelerometerEvent>? events, this.diagnostic})
+      : _events = events;
+  final Stream<AccelerometerEvent>? _events;
+  final WorkoutDiagnostic? diagnostic;
+  final StrokeDetector _detector = StrokeDetector();
   final List<String> logPicos = [];
-
   double x = 0, y = 0, z = 0;
   bool isWorking = false;
-  String errorMessage = "";
-
-  int totalStrokes = 0;
-  double strokesPerMinute = 0.0;
-  double averageStrokeRate = 0.0;
-
-  DateTime? firstStrokeTime;
-  DateTime? lastStrokeTime;
-  List<DateTime> strokeTimes = [];
-  Duration? lastStrokeInterval;
-
   bool isRecording = false;
-
-  final List<int> _intervalosMs = [];
-  static const int _tamanhoMediaIntervalos = 5; // Média das últimas 5 remadas (mais reativo que 6)
-
-  ImprovedMovementAnalyzer();
-
-  // --- FILTROS DE SINAL ---
-  // 1. Mata a vibração curta (ondas)
-  static const double _alphaSmooth = 0.15; // Aumentado de 0.10 para 0.15 para reduzir lag
-  double _smoothMagnitude = 9.8;
-
-  // 2. Isola a gravidade (Lento)
-  static const double _alphaGravity = 0.002; 
-  double _gravity = 9.8;
-  bool _gravidadeInicializada = false;
-
-  double _dynamicAcceleration = 0.0;
-
-  // --- GATILHO ANTI-ONDAS (HISTERESE) ---
-  double driveThreshold = 0.30; 
-  static const double thresholdRecovery = -0.12; 
-  
-  bool _prontoParaRemar = true; // Estado do Gatilho
-
-  // --- LIMITES TEMPORAIS ---
-  static const int _minStrokeInterval = 1250;  
-  static const int _maxStrokeInterval = 4000; 
-
+  String errorMessage = '';
+  int get totalStrokes => _detector.totalStrokes;
+  double get strokesPerMinute => _detector.strokesPerMinute;
+  double get averageStrokeRate => _detector.averageStrokeRate;
+  double get magnitude => _detector.acceleration;
+  double get driveThreshold => _detector.driveThreshold;
+  static const thresholdRecovery = StrokeDetector.recoveryThreshold;
+  DateTime? get firstStrokeTime => _detector.firstStrokeTime;
+  DateTime? get lastStrokeTime => _detector.lastStrokeTime;
+  Duration? get lastStrokeInterval => _detector.lastStrokeInterval;
+  List<DateTime> get strokeTimes => List.unmodifiable(_detector.strokeTimes);
   StreamSubscription<AccelerometerEvent>? _subscription;
   Timer? _sensorCheckTimer;
+  final Stopwatch _arrivalClock = Stopwatch();
+  Duration? _lastArrival;
+  DateTime? _lastEventTime;
+  Duration _lastNotification = Duration.zero;
 
   void startAnalysis() {
     if (_subscription != null) return;
-
-    _subscription = accelerometerEventStream().listen(
-      _processAccelerometerData,
-      onError: (error) {
-        errorMessage = "Erro no acelerómetro: $error";
+    _arrivalClock.start();
+    _lastArrival = null;
+    _lastEventTime = null;
+    _subscription = (_events ??
+            accelerometerEventStream(
+              samplingPeriod: const Duration(
+                  milliseconds: 20), // 50 Hz for rowing + vibration filtering.
+            ))
+        .listen(_processAccelerometerData, onError: (Object error) {
+      errorMessage = 'Erro no acelerómetro: $error';
+      diagnostic?.phase('accelerometer_error');
+      isWorking = false;
+      _detector.clearSignal();
+      notifyListeners();
+    });
+    _sensorCheckTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      final elapsed = _arrivalClock.elapsed;
+      final silence = elapsed - (_lastArrival ?? Duration.zero);
+      if (silence > const Duration(seconds: 3)) {
         isWorking = false;
-        notifyListeners();
-      },
-    );
-
-    _sensorCheckTimer?.cancel();
-    _sensorCheckTimer = Timer(const Duration(seconds: 3), () {
-      if (!isWorking && _subscription != null) {
-        errorMessage = "Acelerómetro não detetado.";
-        notifyListeners();
+        errorMessage = 'Acelerómetro sem dados.';
       }
+      if (_lastEventTime != null) {
+        _detector.expire(_lastEventTime!.add(silence));
+      }
+      notifyListeners();
     });
   }
 
   void startRecording() {
+    if (isRecording) return;
+    _detector.clearSignal();
+    diagnostic?.begin(driveThreshold, thresholdRecovery);
+    diagnostic?.phase('recording');
     isRecording = true;
     startAnalysis();
+    notifyListeners();
   }
 
   void stopRecording() {
+    if (isRecording) {
+      diagnostic?.phase('recording_stopped');
+      if (diagnostic?.active == true) unawaited(diagnostic!.flush());
+    }
     isRecording = false;
-    strokesPerMinute = 0.0;
-    _intervalosMs.clear();
+    _detector.clearSignal();
     stopAnalysis();
     notifyListeners();
   }
 
   void _processAccelerometerData(AccelerometerEvent event) {
+    if (![event.x, event.y, event.z].every((v) => v.isFinite)) return;
     isWorking = true;
-    errorMessage = "";
-
+    errorMessage = '';
     x = event.x;
     y = event.y;
     z = event.z;
-
-    final double rawMagnitude = math.sqrt(x * x + y * y + z * z);
-
-    if (!_gravidadeInicializada) {
-      _smoothMagnitude = rawMagnitude;
-      _gravity = rawMagnitude;
-      _gravidadeInicializada = true;
+    _lastArrival = _arrivalClock.elapsed;
+    _lastEventTime = event.timestamp;
+    final stroke = isRecording && _detector.addSample(x, y, z, event.timestamp);
+    if (isRecording && diagnostic?.collecting == true) {
+      diagnostic!.record('accel', event.timestamp, {
+        'x':x,'y':y,'z':z,'projected':magnitude,'calibrated':_detector.calibrated,
+        'driveThreshold':driveThreshold,'stroke':stroke,
+        if (stroke) 'strokeUtc':lastStrokeTime!.toUtc().toIso8601String(),
+        'spm':strokesPerMinute,
+      });
     }
-
-    _smoothMagnitude = _alphaSmooth * rawMagnitude + (1 - _alphaSmooth) * _smoothMagnitude;
-    _gravity = _alphaGravity * _smoothMagnitude + (1 - _alphaGravity) * _gravity;
-    _dynamicAcceleration = _smoothMagnitude - _gravity;
-
-    _detectStroke();
-  }
-
-  void _detectStroke() {
-    if (_prontoParaRemar && _dynamicAcceleration > driveThreshold) {
-      _prontoParaRemar = false; 
-      
-      final now = DateTime.now();
-      
-      if (isRecording) {
-        if (lastStrokeTime == null ||
-            now.difference(lastStrokeTime!).inMilliseconds > _minStrokeInterval) {
-          _registerStroke(now);
-        } else {
-           logPicos.add("Ignorado: Rápido demais");
-        }
-      }
-    } 
-    else if (!_prontoParaRemar && _dynamicAcceleration < thresholdRecovery) {
-      _prontoParaRemar = true; 
+    if (stroke) {
+      logPicos
+          .add('Remada #$totalStrokes (${magnitude.toStringAsFixed(2)} m/s²)');
+      if (logPicos.length > 300) logPicos.removeAt(0);
     }
-  }
-
-  double get magnitude => _dynamicAcceleration;
-
-  void _registerStroke(DateTime strokeTime) {
-    final msg = "Remada #${totalStrokes + 1} (${_dynamicAcceleration.toStringAsFixed(2)}g)";
-    logPicos.add(msg);
-    if (logPicos.length > 300) logPicos.removeAt(0);
-
-    totalStrokes++;
-
-    if (firstStrokeTime == null) firstStrokeTime = strokeTime;
-
-    if (lastStrokeTime != null) {
-      lastStrokeInterval = strokeTime.difference(lastStrokeTime!);
-      _calculateStrokeRates();
-    }
-
-    lastStrokeTime = strokeTime;
-    strokeTimes.add(strokeTime);
-    if (strokeTimes.length > 10) strokeTimes.removeAt(0);
-
-    notifyListeners();
-  }
-
-  void _calculateStrokeRates() {
-    if (lastStrokeInterval == null) return;
-
-    final int intervalMs = lastStrokeInterval!.inMilliseconds;
-
-    if (intervalMs > _maxStrokeInterval) {
-      strokesPerMinute = 0.0;
-      _intervalosMs.clear();
-      return;
-    }
-
-    _intervalosMs.add(intervalMs);
-    if (_intervalosMs.length > _tamanhoMediaIntervalos) {
-      _intervalosMs.removeAt(0);
-    }
-
-    final List<int> sortedIntervals = List.from(_intervalosMs)..sort();
-    double mediaMs;
-    if (sortedIntervals.length >= 5) {
-      final trimmed = sortedIntervals.sublist(1, sortedIntervals.length - 1);
-      mediaMs = trimmed.reduce((a, b) => a + b) / trimmed.length;
-    } else {
-      mediaMs = _intervalosMs.reduce((a, b) => a + b) / _intervalosMs.length;
-    }
-    double rawSpm = 60000.0 / mediaMs;
-    if (strokesPerMinute == 0.0) {
-      strokesPerMinute = rawSpm;
-    } else {
-      // EMA alpha aumentado de 0.35 para 0.45 para reagir mais rápido a mudanças de ritmo
-      strokesPerMinute = 0.45 * rawSpm + 0.55 * strokesPerMinute;
-    }
-
-    if (strokeTimes.length >= 2) {
-      final double totalTime =
-          strokeTimes.last.difference(strokeTimes.first).inMilliseconds / 1000.0;
-      averageStrokeRate = (strokeTimes.length - 1) * 60.0 / totalTime;
+    // The diagnostic display needs live updates, but not 50 rebuilds/second.
+    if (stroke ||
+        _arrivalClock.elapsed - _lastNotification >=
+            const Duration(milliseconds: 100)) {
+      _lastNotification = _arrivalClock.elapsed;
+      notifyListeners();
     }
   }
 
   String getMovementStatus() {
-    if (!isWorking) return "A aguardar sensor...";
-    final now = DateTime.now();
-    if (lastStrokeTime != null && now.difference(lastStrokeTime!).inSeconds > 4) {
-      return "Barco Parado";
-    }
-    return !_prontoParaRemar ? "Puxada (Drive)" : "Deslize (Recovery)";
+    if (!isWorking) return 'A aguardar sensor...';
+    if (!isRecording) return 'Em pausa';
+    if (!_detector.calibrated) return 'A calibrar direção...';
+    if (strokesPerMinute == 0) return 'A aguardar remadas';
+    return magnitude > driveThreshold ? 'Aceleração' : 'Recuperação';
   }
 
   void reset() {
-    _intervalosMs.clear();
+    diagnostic?.finish();
+    stopAnalysis();
     isRecording = false;
-    totalStrokes = 0;
-    strokesPerMinute = 0.0;
-    averageStrokeRate = 0.0;
-    firstStrokeTime = null;
-    lastStrokeTime = null;
-    lastStrokeInterval = null;
-    strokeTimes.clear();
-    
-    _smoothMagnitude = 9.8;
-    _gravity = 9.8;
-    _gravidadeInicializada = false;
-    _dynamicAcceleration = 0.0;
-
+    _detector.reset();
     logPicos.clear();
-    
-    _prontoParaRemar = true;
+    errorMessage = '';
     notifyListeners();
   }
 
@@ -228,11 +139,15 @@ class ImprovedMovementAnalyzer extends ChangeNotifier {
     _sensorCheckTimer = null;
     _subscription?.cancel();
     _subscription = null;
+    _arrivalClock.reset();
+    _arrivalClock.stop();
+    _lastNotification = Duration.zero;
     isWorking = false;
   }
 
-  void updateThreshold(double newValue) {
-    driveThreshold = newValue;
+  void updateThreshold(double value) {
+    if (!value.isFinite || value < 0.05 || value > 0.8) return;
+    _detector.driveThreshold = value;
     notifyListeners();
   }
 

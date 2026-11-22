@@ -8,6 +8,7 @@ environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
+  clock: ^1.1.2
   fl_chart: ^0.66.0
   flutter:
     sdk: flutter
@@ -18,19 +19,21 @@ dependencies:
   flutter_launcher_icons: ^0.14.4
   provider: ^6.1.5+1
   wakelock_plus: ^1.4.0
+  package_info_plus: ^9.0.1
   path_provider: ^2.1.2
   share_plus: ^7.2.1
   permission_handler: ^11.3.1
   flutter_blue_plus: ^1.32.12
 
 dev_dependencies:
+  share_plus_platform_interface: ^3.4.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 
 flutter_native_splash:
   color: "#3F51B5"
-  image: assets/app/splash.png
+  image: assets/app/icon.png
   android: true
   ios: true
 
@@ -45,3 +48,5 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/app/

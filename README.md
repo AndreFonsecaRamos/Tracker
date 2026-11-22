@@ -1,60 +1,41 @@
-# Remo
+# Remo / VOGA
 
-Aplicação móvel desenvolvida em **Flutter** para servir como um **computador de bordo de alta precisão para remadores em ambiente aquático** (single scull, double scull, dois sem, etc.).
+Aplicação Flutter para acompanhar treinos de remo com GPS, cadência e frequência cardíaca BLE. A interface apresenta a marca VOGA; a uniformização do nome está pendente.
 
-O objetivo principal é fornecer métricas em tempo real com máxima fiabilidade e legibilidade sob luz solar direta, sem necessidade de ligação constante à internet (totalmente offline).
+## Estado — 2026-11-18
 
----
+MVP em desenvolvimento, candidato a piloto controlado após corrigir recuperação de treinos e temporizadores. Ainda não validado para lançamento comercial. A precisão na água, autonomia e continuidade em segundo plano exigem testes físicos.
 
-## Principais Funcionalidades
+## Funcionalidades implementadas
 
-- **Análise de Movimento e Voga (`ImprovedMovementAnalyzer`)**:
-  - Processamento de alta frequência de eventos do acelerómetro (`sensors_plus`).
-  - Filtragem de ruído aquático, isolamento de gravidade e deteção de remadas com histerese física.
-  - Suavização de cadência (SPM - Strokes Per Minute) via EMA (*Exponential Moving Average*) para evitar oscilações erráticas e dupla contagem.
+- Treino livre, séries por tempo e séries por distância.
+- Deteção de remadas com aceleração horizontal assinada, calibração e filtros temporais.
+- GPS com rejeição de precisão superior a 15 m, filtragem de velocidade, deteção de perda de sinal e métricas de distância/ritmo.
+- Ligação a bandas cardíacas BLE e tentativas de reconexão.
+- Exportação TCX da sessão em memória.
+- Gravação incremental local dos pontos GPS em JSONL.
+- Controlo em modo horizontal e prevenção de suspensão do ecrã.
 
-- **Rastreio GPS & Ritmo / Parcial (`GPSController`)**:
-  - Utilização de `geolocator` com alta precisão (`LocationAccuracy.bestForNavigation`).
-  - Janela deslizante otimizada e suavização em Dupla EMA para reatividade instantânea do parcial por 500m (`parcialPor500m`) durante arrancadas e mudanças de ritmo.
+A captura e o processamento são locais. A gravação incremental ainda não tem histórico, recuperação ou eliminação acessíveis pela interface. Não confundir persistência no disco com recuperação completa de uma sessão.
 
-- **Monitor de Frequência Cardíaca (HRM)**:
-  - Integração via Bluetooth Low Energy (`flutter_blue_plus`) com bandas cardíacas padrão (Serviço HR `0x180D`).
-  - Registo de BPM por trackpoint e suporte de exportação para ficheiros **TCX** (compatível com Strava e Garmin).
+## Desenvolvimento
 
-- **Interface Otimizada para Água**:
-  - Alto contraste e tipografia de escala grande para perfeita visibilidade sob luz solar direta no barco.
-  - Prevenção de suspensão de ecrã (`Wakelock`).
+Requer Flutter e os SDK das plataformas pretendidas. Usar dispositivo físico para validar sensores.
 
----
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
 
-## Arquitetura & Tecnologias
+Na revisão de 2026-11-18 passaram 46 testes e a análise estática terminou sem diagnósticos. Os três modos iniciaram e pausaram num emulador Android 14. A validação em água, a assinatura de produção e os ensaios iOS continuam pendentes.
 
-- **Framework**: Flutter / Dart
-- **Gestão de Estado**: Provider (`ChangeNotifier`)
-- **Sensores**: `sensors_plus`, `geolocator`, `flutter_blue_plus`
-- **Governança**: Arquitetura guiada pela [`CONSTITUTION.md`](./CONSTITUTION.md) e diretrizes técnicas em [`GEMINI.md`](./GEMINI.md).
+## Documentação
 
----
+- [AGENTS.md](AGENTS.md): instruções para Codex e outros agentes, arquitetura e memória técnica.
+- [CONSTITUTION.md](CONSTITUTION.md): princípios e invariantes.
+- [REVISAO.md](REVISAO.md): evidências, limitações e resultados de validação.
+- [MELHORIAS.md](MELHORIAS.md): prioridades, critérios de conclusão e condições de lançamento.
 
-## Instalação e Execução
-
-1. Certifica-te de que tens o [Flutter SDK](https://docs.flutter.dev/get-started/install) instalado.
-2. Clona o repositório:
-   ```bash
-   git clone https://github.com/AndreFonsecaRamos/Tracker.git
-   cd Tracker
-   ```
-3. Instala as dependências:
-   ```bash
-   flutter pub get
-   ```
-4. Executa a aplicação num dispositivo físico (recomendado para testes de GPS e acelerómetro) ou em emulador:
-   ```bash
-   flutter run
-   ```
-
----
-
-## Licença e Governança
-
-Consulte o ficheiro [`CONSTITUTION.md`](./CONSTITUTION.md) para detalhes sobre as invariantes arquiteturais e regras de desenvolvimento do projeto.
+A configuração Android ainda utiliza assinatura debug e identificador de exemplo. A configuração comercial e as licenças aplicáveis devem ser revistas antes da distribuição.

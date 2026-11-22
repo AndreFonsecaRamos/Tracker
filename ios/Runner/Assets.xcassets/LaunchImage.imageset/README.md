@@ -1,5 +1,7 @@
-# Launch Screen Assets
+# Recursos de arranque iOS
 
-You can customize the launch screen with your own desired assets by replacing the image files in this directory.
+Este diretório contém recursos do ecrã de arranque iOS. A configuração principal de geração está em pubspec.yaml, na secção flutter_native_splash, que atualmente usa assets/app/icon.png.
 
-You can also do it by opening your Flutter project's Xcode project with `open ios/Runner.xcworkspace`, selecting `Runner/Assets.xcassets` in the Project Navigator and dropping in the desired images.
+Depois de alterar os recursos, regenerar com a ferramenta configurada e validar o arranque num dispositivo iOS. Alterações manuais neste diretório podem ser substituídas pela geração.
+
+A revisão de 2026-11-15 não incluiu build ou validação física iOS. Ver [revisão técnica](../../../../REVISAO.md) e [melhorias](../../../../MELHORIAS.md).

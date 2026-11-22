@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'dart:ui'; // Obrigatório para o FontFeature.tabularFigures()
 import 'package:provider/provider.dart';
 import 'heart_rate_controller.dart';
+import 'movement_analyzer.dart';
+import 'exp_gps.dart';
 
 /// 1. CARTÃO DE ESTATÍSTICA (Efeito PM5 - Grande e Legível para os ecrãs normais)
 class StatCard extends StatelessWidget {
@@ -21,9 +22,7 @@ class StatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: baseColor.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: baseColor.withOpacity(0.3), width: 1.5),
+        color: baseColor.withValues(alpha: 0.1),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -33,7 +32,7 @@ class StatCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: baseColor.withOpacity(0.8),
+              color: baseColor.withValues(alpha: 0.8),
             ),
           ),
           const SizedBox(height: 8),
@@ -94,6 +93,8 @@ class ControlButtons extends StatelessWidget {
 
 /// 3. O MODO PM5 (O Monitor Gigante para o modo Horizontal)
 class PM5Monitor extends StatelessWidget {
+  final VoidCallback? onToggle, onBack, onExport;
+  final bool isRunning;
   final String tempo;
   final String spm;
   final String parcial;
@@ -103,6 +104,7 @@ class PM5Monitor extends StatelessWidget {
   final int heartRate;
 
   const PM5Monitor({
+    this.onToggle, this.onBack, this.onExport, this.isRunning = false,
     super.key,
     required this.tempo,
     required this.spm,
@@ -121,6 +123,14 @@ class PM5Monitor extends StatelessWidget {
       padding: const EdgeInsets.all(8.0),
       child: Column(
         children: [
+          SafeArea(bottom: false, child: Row(children: [
+            IconButton(tooltip: 'Voltar', onPressed: onBack, icon: const Icon(Icons.arrow_back)),
+            TextButton.icon(onPressed: onToggle,
+              icon: Icon(isRunning ? Icons.pause : Icons.play_arrow),
+              label: Text(isRunning ? 'Pausa' : 'Iniciar')),
+            IconButton(tooltip: 'Guardar e exportar', onPressed: onExport, icon: const Icon(Icons.save_alt)),
+            const Expanded(child: TrainingStatus()),
+          ])),
           // ---------------------------------------------------------
           // LINHA SUPERIOR: Tempo, Voga e Frequência Cardíaca (HR)
           // ---------------------------------------------------------
@@ -211,7 +221,7 @@ void showBluetoothDialog(BuildContext context) {
   showDialog(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Ligar Banda Cardíaca BLE'),
+      title: const Text('Connect Heart rate monitor'),
       content: Consumer<HeartRateController>(
         builder: (context, hr, child) {
           return SizedBox(
@@ -223,27 +233,27 @@ void showBluetoothDialog(BuildContext context) {
                   ListTile(
                     leading: const Icon(Icons.favorite, color: Colors.red),
                     title: Text(hr.connectedDeviceName),
-                    subtitle: Text('Ligado (${hr.heartRate} BPM)'),
+                    subtitle: Text(hr.heartRate > 0 ? 'Ligado (${hr.heartRate} BPM)' : 'Ligado · sem medição'),
                     trailing: TextButton(
                       onPressed: () => hr.disconnect(),
-                      child: const Text('Desligar'),
+                      child: const Text('Disconnect'),
                     ),
                   )
                 else ...[
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(hr.isScanning ? 'A procurar...' : 'Dispositivos encontrados:'),
+                      Text(hr.isScanning ? 'Searching...' : 'Found:'),
                       ElevatedButton(
                         onPressed: hr.isScanning ? () => hr.stopScan() : () => hr.startScan(),
-                        child: Text(hr.isScanning ? 'Parar' : 'Procurar'),
+                        child: Text(hr.isScanning ? 'Stop' : 'Search'),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Expanded(
                     child: hr.scanResults.isEmpty
-                        ? Center(child: Text(hr.isScanning ? 'A procurar bandas...' : 'Nenhum dispositivo encontrado.'))
+                        ? Center(child: Text(hr.isScanning ? 'Search heart rate monitors...' : 'No match found.'))
                         : ListView.builder(
                             itemCount: hr.scanResults.length,
                             itemBuilder: (context, index) {
@@ -257,7 +267,7 @@ void showBluetoothDialog(BuildContext context) {
                                   onPressed: () {
                                     hr.connectToDevice(result.device);
                                   },
-                                  child: const Text('Ligar'),
+                                  child: const Text('Connect'),
                                 ),
                               );
                             },
@@ -277,9 +287,24 @@ void showBluetoothDialog(BuildContext context) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Fechar'),
+          child: const Text('Close'),
         ),
       ],
     ),
   );
+}
+/// Distinguish sensor failure/calibration from a genuine zero cadence.
+class TrainingStatus extends StatelessWidget {
+  const TrainingStatus({super.key});
+  @override
+  Widget build(BuildContext context) => Consumer2<ImprovedMovementAnalyzer, GPSController>(
+    builder: (_, analyzer, gps, __) {
+      final message = gps.erro.isNotEmpty ? gps.erro
+        : analyzer.errorMessage.isNotEmpty ? analyzer.errorMessage
+        : gps.sinalPerdido ? 'GPS sem sinal'
+        : gps.emPausaAutomatica ? 'GPS sem movimento'
+        : analyzer.getMovementStatus();
+      return Text(message, maxLines: 2, overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center, style: const TextStyle(fontSize: 12));
+    });
 }

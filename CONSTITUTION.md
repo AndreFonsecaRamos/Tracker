@@ -1,6 +1,6 @@
 # CONSTITUIÇÃO DO PROJETO REMO
 
-> **Versão:** 1.0.0  
+> **Versão:** 1.1.0  
 > **Status:** Ratificada  
 > **Linguagem & Ecossistema:** Dart / Flutter  
 > **Documento Central de Governança Técnica & Princípios Imutáveis**
@@ -46,7 +46,7 @@ A presente Constituição estabelece as cláusulas pétreas, a filosofia de enge
 ### 1. Acelerómetro & Deteção de Voga (`ImprovedMovementAnalyzer`)
 - **Imunidade a Ruído Aquático:** O algoritmo deve rejeitar vibrações de alta frequência, ondulação da água, ressonância do casco e movimentos de retorno do carrinho (*recovery*).
 - **Histerese Física Obrigatória:** A deteção de uma remada requer uma transição comprovada entre a fase de ataque/propulsão (*driveThreshold*) e a fase de recuperação (*thresholdRecovery*).
-- **Limites Biomecânicos:** É vedada a validação de remadas com frequência sobre-humana. O intervalo mínimo entre remadas (`_minStrokeInterval`) deve respeitar um piso biomecânico seguro (mínimo de 1250ms, correspondente a um limite fisiológico máximo de ~48 SPM).
+- **Limites técnicos de deteção:** O intervalo mínimo atual (`StrokeDetector.minInterval`) é 1000 ms, correspondente a 60 SPM, e o máximo é 6000 ms. Estes limites definem o intervalo técnico suportado, não um máximo fisiológico humano. A precisão e rejeição de falsos positivos exigem validação em água.
 - **Estabilização por Média Aparada (*Trimmed Mean*):** A cadência exibida deve utilizar uma janela de amostras com descarte de valores discrepantes (*outliers* de topo e fundo) para evitar saltos visuais erráticos.
 
 ### 2. GPS & Cálculo do Parcial por 500m (`GPSController`)
@@ -80,3 +80,11 @@ Quaisquer emendas ou adições a esta Constituição exigem:
 1. Alinhamento com a premissa de máxima utilidade prática para o remador em água;
 2. Justificação técnica clara quanto ao impacto no consumo de bateria, latência e legibilidade;
 3. Registo explícito da motivação e da data de revisão no histórico deste documento.
+
+## Emenda de 2026-11-15 — alinhamento com a implementação
+
+A versão 1.1.0 documenta o limite de 1000 ms/60 SPM já presente no código e coberto pelos testes sintéticos. Substitui a anterior caracterização de 48 SPM como máximo fisiológico, que não estava demonstrada. Não altera o algoritmo nesta revisão documental. O impacto físico, a latência, a legibilidade e o consumo continuam sujeitos a validação em água.
+
+Os requisitos de fiabilidade, preservação de dados, visibilidade e desempenho acima são objetivos normativos, não certificações do estado atual. A gravação incremental existe, mas falta recuperação acessível; a pausa automática ainda não governa todos os cronómetros. Ver REVISAO.md e MELHORIAS.md para evidências e lacunas.
+
+AGENTS.md é a referência operacional para Codex e outros agentes. Alterações futuras devem manter código, testes, constituição e backlog coerentes.
